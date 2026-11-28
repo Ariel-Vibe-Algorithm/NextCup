@@ -1,0 +1,39 @@
+name: Verify NextCup M2
+on:
+  push:
+    branches: [m2-v4-verification]
+permissions:
+  contents: read
+jobs:
+  notebook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: af877f5aa5d0106ecb9b4d22d54753be03bde040
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run all notebook cells in a new venv
+        run: |
+          git rev-parse HEAD
+          python --version
+          python -m venv "$RUNNER_TEMP/nextcup-venv"
+          PY="$RUNNER_TEMP/nextcup-venv/bin/python"
+          "$PY" -m pip install -r requirements-notebook.txt
+          "$PY" -m pip check
+          "$PY" -m ipykernel install --sys-prefix --name nextcup-m2-verification
+          "$PY" -m nbconvert --to notebook --execute --ExecutePreprocessor.kernel_name=nextcup-m2-verification --ExecutePreprocessor.timeout=180 --output-dir "$RUNNER_TEMP" --output eda-m2 notebooks/eda.ipynb
+          "$PY" - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          notebook = json.loads((Path(os.environ['RUNNER_TEMP']) / 'eda-m2.ipynb').read_text())
+          cells = [cell for cell in notebook['cells'] if cell['cell_type'] == 'code']
+          errors = [output for cell in cells for output in cell['outputs'] if output['output_type'] == 'error']
+          assert len(cells) == 18 and all(cell['execution_count'] is not None for cell in cells), len(cells)
+          assert not errors, errors
+          print(f'Executed {len(cells)} code cells, {len(errors)} errors.')
+          PY
