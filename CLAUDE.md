@@ -3,12 +3,49 @@
 NextCup is an Ariel University Vibe Coding project. M2 describes when adults reported the next caffeinated coffee in NHANES 2017–2018. M3 will predict the same outcome after a user logs a coffee.
 
 - The production entry point is `streamlit run app.py`. It reads `data/next_coffee_events.csv` through `analysis.py`.
-- The CSV contains 5,623 coffee episodes, 2,704 adult participants and 4,443 participant-days. An episode is a reported minute with a USDA 7302 coffee item containing at least 10 mg caffeine. Simultaneous eligible beverage items are aggregated. The canonical builder and provenance are in `data/build_next_coffee.py` and `data/data_quality.json`.
-- `has_next_coffee` is the primary classification target. `minutes_to_next_coffee` is a conditional regression target for positive rows. Preserve positive gaps and the boundary at midnight of the same recall day.
-- Never feed labels, IDs, recall index, split or end-of-day summaries into a model. Read `analysis.FEATURES` for inputs. Keep both recalls of each person in the same group. Tune and preprocess inside training folds by participant. Use the fixed test once for final reporting.
-- Majority-class and median-time baselines were fitted on train. Held-out accuracy is 78.07% and positive-only MAE is 184.48 minutes. Only 21.0% of pooled events have later coffee. Report minority recall/precision alongside accuracy.
-- The main rate is 22.3% for coffee at 06:00–09:59 vs 14.8% at 14:00–17:59. These rates are descriptive, unweighted and sensitive to time remaining before midnight.
-- Survey sleep variables refer to usual habits. The next-coffee dataset has no same-night sleep outcome or post-dose alertness labels. Guard the distinction between a behavior prediction, study-level sleep evidence, and actual individual outcomes.
-- Why coffee only (team decision, Nov 2026): coffee is about half of caffeinated drinks but ~70% of the caffeine. The app will log coffee only, so the M3 model must use only features computable from a coffee log (time, weekday, coffee mg, prior coffee); the all-caffeine history columns are for analysis. The older all-caffeine EDA is in git history (commit c8f2e51).
 - `README.md` (Hebrew) is the project spec. `artifact/nextcup.html` is the M1 web app and still describes all caffeinated drinks.
-- Keep the interface in Hebrew and repository code in English. Keep raw downloads out of Git. Not medical advice: say so wherever we show predictions about the body. Verify clean requirements, both charts, filter behavior and the README screenshot after dashboard edits.
+- Keep the interface in Hebrew and repository code in English. Keep raw downloads out of Git. Not medical advice: say so wherever we show predictions about the body. After dashboard edits, verify that the requirements install cleanly, that both charts and the filters work, and that the README screenshot is current.
+
+## What M2 learned from the CSV
+
+These facts were re-derived from `data/next_coffee_events.csv` on official `main` 63b8541. To recheck them, load the CSV with pandas. No raw file is needed.
+
+- **Size.** 5,623 rows × 18 columns. 2,704 adult participants and 4,443 participant-days. 1,739 people have both recalls (recall 1: 2,967 rows, recall 2: 2,656).
+- **Unit of observation.** One row is one coffee event: a reported minute with at least one USDA 7302 coffee item of ≥10 mg caffeine. Eligible beverage items logged in the same minute are summed into one row (148 rows merge 2 items, 2 rows merge 3). The key `(person_id, recall_day, minute_of_day)` is unique. There are no duplicate rows and no duplicate keys.
+- **Target.** `has_next_coffee` is 1 if the same person reported another coffee minute later on the same recall day, before midnight. Counts: 0 = 4,443 (79.01%), 1 = 1,180 (20.99%). `minutes_to_next_coffee` is a conditional regression target that exists only on positive rows. It ranges from 10 to 1,315 minutes with a median of 300.
+- **Key columns by role.**
+  - Group ID: `person_id`, the NHANES SEQN. Split, cross-validate and tune by this ID so that both recalls of a person stay in one fold.
+  - Not inputs: `recall_day`, `split`, `clock_time` (a display copy of `minute_of_day`) and `high_dose_flag` (QC).
+  - Description and per-group checks only: `age_years` (18–80, where 80 means 80+) and `sex`.
+  - Inputs: `analysis.FEATURES` (see below).
+  - `split` holds 2,175 train people (4,501 rows) and 529 test people (1,122 rows), with no overlap.
+- **Missing values.** Only the two gap columns have missing values, 4,443 each, which is exactly one per participant-day. `minutes_since_prior_coffee` is missing only on the first coffee of the day, the same rows where `prior_coffee_events == 0`. `minutes_to_next_coffee` is missing only on the last coffee of the day, the same rows where `has_next_coffee == 0`. Both gaps match recomputed differences of `minute_of_day` within the day, and every gap is > 0. These values are missing by design and are not imputed.
+- **High caffeine kept.** 26 events have `event_caffeine_mg ≥ 1000`, which is exactly the set with `high_dose_flag == 1`. The maximum is 5,040 mg, all of it from coffee. We keep the reported amounts and test sensitivity in M3. The minimum `coffee_mg` is 11. 91.84% of events fall on :00 or :30, so report times as ranges, not minutes.
+- **Redundant feature pairs** (feature vs feature, not vs target): `coffee_mg`~`event_caffeine_mg` 0.999, `prior_coffee_events`~`prior_caffeine_events` 0.907, and amount vs cumulative ≈0.83. In M3, keep one of each pair unless the other one helps inside the training folds.
+- **M2 baseline.** The majority class is 0 ("no more coffee today"). Over all 5,623 M2 events it is **79.01%**. This is the rubric's baseline number. A separate held-out reference fits the constant on train and scores it on test. It gives 78.07% accuracy on 1,122 test events, and positive recall is 0. For timing, a constant 300-minute median gives an MAE of 184.48 minutes on the 246 positive test events. Report minority-class recall and precision next to accuracy.
+- **Descriptive signal.** 22.3% of coffees at 06:00–09:59 are followed by another coffee, vs 14.8% at 14:00–17:59. These numbers are unweighted and depend on how much time is left before midnight.
+
+## Leakage and the model input
+
+- **The waiting minutes leak through their availability.** `minutes_to_next_coffee` exists only when a later coffee happened. Its "is available" (notna) flag equals `has_next_coffee` on all 5,623 rows, so r = 1.0. A plain Pearson table hides this: on the rows where the value exists, the target is constant at 1, so the correlation comes out NaN. The value is also a future quantity.
+- **Decision.** Exclude `minutes_to_next_coffee`, its missingness flag, and anything computed from later events (remaining coffees, end-of-day totals, last-of-day markers). Labels, IDs, `recall_day`, `split` and `high_dose_flag` also never enter the model.
+- **Model input.** Use only what is known when the coffee is logged. `analysis.FEATURES` has 8 columns: `minute_of_day`, `weekday`, `coffee_mg`, `event_caffeine_mg`, `day_caffeine_mg_to_now` (cumulative up to and including now), `prior_coffee_events`, `prior_caffeine_events` and `minutes_since_prior_coffee`. `data/build_next_coffee.py` builds all of them with `cumcount`, `cumsum` and `diff` over minutes sorted within the day. None of them is a label, ID or future value.
+- **`minutes_since_prior_coffee` is not leakage.** It comes from the earlier coffee. Its missingness marks the first coffee of the day, with r = 0.018 vs the target.
+- **No column clears the 0.9 bar.** The highest |r| of any FEATURES column vs the target is 0.27 (`minutes_since_prior_coffee`, computed on its 1,180 non-missing rows), followed by −0.13 for `minute_of_day`.
+- **Coffee-only scope** (team decision, Nov 2026). Coffee is about half of caffeinated drinks but about 70% of the caffeine, and the app will log coffee only. `event_caffeine_mg`, `day_caffeine_mg_to_now` and `prior_caffeine_events` need non-coffee drinks, so the M3 model for the app uses the other five features. The all-caffeine columns stay for analysis. The older all-caffeine EDA is in git history (commit c8f2e51).
+- **M3, not M2.** The next-day experiment (using one recall day to predict behaviour on another day) is deferred to M3. Use the fixed test split once, for final reporting only.
+
+## Reproducing the notebook
+
+`requirements-notebook.txt` declares `nbconvert`, so a fresh venv can run the notebook headless from the repo root:
+
+```
+python -m pip install -r requirements-notebook.txt
+python -m nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=180 notebooks/eda.ipynb
+```
+
+The notebook reads only the tracked CSV, through `analysis.load_events()`. It needs no `data/raw/` files.
+
+## Sleep and alertness
+
+The survey's sleep variables describe usual habits. The next-coffee dataset has no same-night sleep outcome and no post-dose alertness labels. Keep three things apart: a prediction of drinking behaviour, sleep evidence from published studies, and what actually happens to an individual.
