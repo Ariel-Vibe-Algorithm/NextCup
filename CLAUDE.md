@@ -49,3 +49,12 @@ The notebook loads events from the tracked CSV through `analysis.load_events()` 
 ## Sleep and alertness
 
 The survey's sleep variables describe usual habits. The next-coffee dataset has no same-night sleep outcome and no post-dose alertness labels. Keep three things apart: a prediction of drinking behaviour, sleep evidence from published studies, and what actually happens to an individual.
+
+## Caffeine PK signal notebook (side study, not M2/M3)
+
+`notebooks/caffeine_pk_signal.ipynb` and `docs/caffeine_pk_signal.md` test whether plasma caffeine can be predicted from time since an oral dose, and whether weight or age helps for a new person. The data lives in `data/raw/caffeine_pk/` (gitignored; unzip `NextCup_Caffeine_PK_Claude_Pack.zip` there). Some sources have no explicit license, so never commit them. Changing the product target or wiring this into the app is a team decision.
+
+- **Field types.** Main sample Tosri2009: `subject_id` int (group key, never an input), `age_years` int, `weight_kg` float, `time_min` int, `dose_mg` float, `plasma_caffeine_mg_per_l` float (target, mg/L), `below_lloq` 0/1, `lloq_mg_per_l` 0.10. `sex`, `route`, `formulation` and `dose_mg` are constant (all male, oral coffee, 96.34 mg), so no dose or sex effect can be learned.
+- **Missing values.** `y` is missing only on the 11 predose rows, exactly where `below_lloq == 1`. They are censored, not 0, and are excluded from MAE/RMSE. That leaves 110 quantified rows from 11 subjects, 10 per subject. Age comes from the participant rows (mean 20.45), not the thesis summary (21.09). FAIRDOM previews have unverified units, matrix and dose. Magnusson2008 has no study-day, age or weight. Kaplan1997 rows say Healy1991. Jeppesen appears twice (one study).
+- **Modelling decisions.** Leave-one-subject-out, same 11 folds for every model, everything fit on training folds only, hyperparameters fixed in advance (Ridge alpha=1, 5-knot spline on log1p(hours)). Inputs: time since dose, dose, and weight/age only for the personalization test. Never use per-person half-life, Cmax, Tmax, AUC, later samples or metabolite ratios. Group curves are plausibility checks only, never training data or an external test.
+- **Result.** Time-only models beat the constant (MAE 0.28 vs 0.58 mg/L, 11/11 subjects). Weight and age did not help out of fold, and no personal model met the pre-set screen (≥10% MAE gain and ≥7/11 subjects). Calibrated Bateman gives V/F ≈ 0.69 L/kg and ke ≈ 0.16/h. With the same model, the PK Tracker defaults overpredict by about 0.25 mg/L.
