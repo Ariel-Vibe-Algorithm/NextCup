@@ -20,12 +20,17 @@
 
 ## שחזור הניתוח
 
-קובץ CSV פרטי בפורמט `subject_id,time_hours,caffeine_mg_l,weight_kg,height_m,age_years`. ממירים דקות לשעות ו־ng/mL ל־mg/L באמצעות חלוקה ב־1000. הנתונים חייבים לכלול את עשר נקודות המדידה התקינות לכל נבדק.
+1. משתמשים בעותק פרטי של ה־CSV שכבר קיים בצוות. הסקריפט מקבל את `caffeine_pk_tosri2009.csv` (עמודות `time_min`, `plasma_caffeine_mg_per_l`, `below_lloq`) או את `data/individual_plasma_tosri.csv` מתוך חבילת הנתונים (עמודות `time_h`, `caffeine_mg_L`, `qualifier`). **בשני הקבצים הריכוז כבר במ״ג/ליטר. לא מחלקים אותו שוב ב־1,000.** אם מעתיקים ישירות מטבלה 12B, שם היחידה היא ng/mL ולכן ההמרה נדרשת פעם אחת לפני יצירת CSV בקלט הנתמך.
+2. שומרים מקומית `tosri_table2_demographics.csv` עם הכותרת `subject_id,height_m,age_years,weight_kg`. מקור: [טבלה 2 בפרק 3, עמ׳ PDF 2](https://archive.lib.cmu.ac.th/full/T/2009/phar0209nt_ch3.pdf#page=2). אלה השורות הממוספרות 1–12 בלי 3 ובלי שורות Mean/SD. גובה במטרים, גיל בשנים, משקל בק״ג. הסקריפט מחבר את הטבלאות לפי מזהה, כולל התאמה בין מספר כמו `1` למזהה כמו `TOSRI-01`. אם גיל ומשקל כבר קיימים בקלט הוא מוודא שהם אינם סותרים את הטבלה.
+3. מריצים משורש הריפו. מחליפים את הנתיבים לדוגמה בנתיבים הפרטיים אצלכם. הסקריפט מסנן ערכים מתחת לסף, בודק 11 מזהים ועשר נקודות לכל אחד ומשאיר את היחידות חד־משמעיות:
 
 ```bash
 python -m pip install -r experiments/m3_pk/requirements.txt
+python experiments/m3_pk/prepare_tosri.py /path/to/individual_plasma_tosri.csv --demographics /path/to/tosri_table2_demographics.csv --output /path/to/tosri_long_plus_age.csv
 python experiments/m3_pk/pk_age_eval.py /path/to/tosri_long_plus_age.csv
 ```
+
+הפלט הצפוי: 110 מדידות תקינות, 11 משתתפים, ובחלון המלא MAE של 0.3349 / 0.2879 / 0.2801 / 0.2781 / 0.2917 לפי סדר המודלים בטבלה, מעוגל לארבע ספרות. אין להוסיף את קובצי הקלט או הפלט ל־Git.
 
 הקוד מפיק תוצאות מלאות לפי חלון זמן ובדיקות רגישות. הסקריפט `pk_m3.py` כולל בנוסף את ניסוי גובה+משקל ואת שמירת מודלי המחקר המקומיים ב־joblib. אין להשתמש בו במקום מודל הייחוס של הדמו.
 
