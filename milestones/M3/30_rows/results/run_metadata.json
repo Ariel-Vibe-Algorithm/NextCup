@@ -1,0 +1,19 @@
+{
+  "seed": 42,
+  "n_valid": 110,
+  "n_training_pool": 80,
+  "n_train": 30,
+  "n_people_training": 8,
+  "n_test": 30,
+  "n_people_test": 3,
+  "subject_overlap": 0,
+  "features": [
+    "time_hours",
+    "age_years",
+    "weight_kg"
+  ],
+  "target": "caffeine_mg_l",
+  "reference_dose_mg": 96.34,
+  "numpy": "2.3.5",
+  "sklearn": "1.8.0"
+}
