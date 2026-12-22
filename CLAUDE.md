@@ -1,10 +1,10 @@
-# NextCup · Context for Claude
+# NextCup · M3
 
-NextCup is an Ariel University Vibe Coding project. M2 describes when adults reported the next caffeinated coffee in NHANES 2017–2018. M3 will predict the same outcome after a user logs a coffee.
+The current target is plasma caffeine concentration in mg/L after one fixed study dose. Use `python -m streamlit run app.py` for the time-only reference curve. The app reads the ignored local JSON. See README_NEXTCUP_INTEGRATION.md for regeneration, tests and the notebook. Keep participant-level results, raw records, model files and ZIPs out of Git. Separate the 30 out-of-fold examples from the 30-training-row experiment. Describe the output as an educational estimate, never personal or medical advice.
 
-- The production entry point is `streamlit run app.py`. It reads `data/next_coffee_events.csv` through `analysis.py`.
-- `README.md` (Hebrew) is the project spec. `artifact/nextcup.html` is the M1 web app and still describes all caffeinated drinks.
-- Keep the interface in Hebrew and repository code in English. Keep raw downloads out of Git. Not medical advice: say so wherever we show predictions about the body. After dashboard edits, verify that the requirements install cleanly, that both charts and the filters work, and that the README screenshot is current.
+## Historical NHANES context
+
+These notes describe the previous M1/M2 scope and its original plan. The archived dashboard now runs from `legacy/app.py`. The caffeine app does not use the historical dataset.
 
 ## What M2 learned from the CSV
 

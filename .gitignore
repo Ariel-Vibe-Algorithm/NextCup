@@ -24,3 +24,25 @@ data/raw/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local M3 demo files
+/caffeine_model.json
+/NextCup-M3-Verified-Demo.zip
+
+# NextCup M3: local evidence, reference packages and private study inputs
+/.nextcup-local/
+/NextCup-*.zip
+/NextCup-M3-Verified-Demo/
+/NextCup-M3-Claude-Handoff.md
+/artifact/late_coffee_model.json
+/private-input/
+run_local/
+prepared.csv
+tosri_long_plus_age.csv
+tosri_table2_demographics.csv
+caffeine_pk_tosri2009.csv
+individual_plasma_tosri.csv
+**/caffeine_model.json
+.env.*
+.venv-app/
+.venv-m3/
