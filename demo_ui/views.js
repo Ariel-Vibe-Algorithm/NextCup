@@ -1,15 +1,15 @@
 function hero(s) {
  const {d,p,target,data}=s, last=d.logs.at(-1)
- const estimate=p.estimates.find(e=>e.event_id===target?.id)
- let title='היום שלך פתוח', eyebrow='מצב '+modes[d.mode], note='אפשר לתעד כוס או לשמור אותה לרגע מיוחד.'
+ const count=countCups(d.logs)
+ let title='הקפה שלי', eyebrow='עוד לא נרשמו כוסות', note='אפשר להוסיף גם קפה ששתית מוקדם יותר היום.'
  if(p.status==='window'){
   title=range(p.from,p.to)
   eyebrow='הזמן המומלץ לקפה'
   note=`לקראת <strong>${esc(target.title)}</strong> ב־${hm(target.start)}`
  }else if(last){
-  eyebrow=d.logs.length===1?'נרשמה כוס':'הכוסות שלי היום'
-  title=d.logs.length===1?hm(last.at):d.logs.length+' כוסות'
-  note=estimate?`ב־${hm(target.start)} יעברו <strong>${estimate.minutes} דקות</strong> מהכוס · <bdi dir="ltr">${estimate.mg_l.toFixed(2)} mg/L</bdi>`:`${esc(last.drink)} בשעה ${hm(last.at)} · ${last.mg} מ״ג`
+  eyebrow=cupLabel(count)+' היום'
+  title=`<bdi dir="rtl">${totalMg(d.logs)} מ״ג</bdi>`
+  note=target&&s.level?`ב־${hm(target.start)} יעברו <strong>${target.start-last.at} דקות</strong> מהכוס האחרונה · <bdi dir="ltr">${s.level(target.start).toFixed(2)} mg/L</bdi>`:`${esc(last.drink)} בשעה ${hm(last.at)}`
  }else if(d.skip){
   title='היום בלי קפה'
   eyebrow='הבחירה שלך נשמרה'
@@ -26,11 +26,11 @@ function hero(s) {
  return `<section class="hero">
  <div class="art">${data.illustration}</div>
  <div class="heroBody">
- <div class="eyebrow">${icon(last||d.skip?'check':'spark',21)}${eyebrow}${btn('why','','info','tiny','למה דווקא אז?')}</div>
+ <div class="eyebrow">${icon(last||d.skip?'check':'spark',21)}${eyebrow}${p.status==='window'?btn('why','','info','tiny','למה דווקא אז?'):''}</div>
  <div class="big ${!title.includes('<')?'word':''}">${title}</div>
  <div class="note">${note}</div>
  <div class="actions">${btn('log',last?'כוס נוספת':'רישום כוס','cup','primary')}
- ${last?btn('undo','ביטול רישום','reset','glass'):d.skip?btn('unskip','ביטול דילוג','reset','glass'):btn('scan','סריקת ספל','scan','glass')}</div>
+ ${last?btn('undo','ביטול רישום','reset','glass'):d.skip?btn('unskip','ביטול דילוג','reset','glass'):btn('scan','הספלים שלי','scan','glass')}</div>
  </div></section>`
 }
 
@@ -42,7 +42,7 @@ function timeline(s,extended=false){
  }))
  if(p.status==='window') rows.push({at:p.from,end:p.to,title:'חלון לקפה',icon:'cup',tone:'green',action:'log'})
  if(!d.skip && d.saved!==null) rows.push({at:d.saved,title:'זמן ששמרתי לקפה',icon:'heart',tone:'green',action:'save'})
- d.logs.forEach(l=>rows.push({at:l.at,title:l.drink,icon:'cup',tone:'green',action:'editLog:'+l.id}))
+ d.logs.forEach(l=>rows.push({at:l.at,title:l.drink+(l.count>1?' × '+l.count:'')+' · '+l.mg+' מ״ג',icon:'cup',tone:'green',action:'editLog:'+l.id}))
  if(d.limit!==null) rows.push({at:d.limit,title:'גבול הקפה שלי',icon:'stop',tone:'peach',action:'prefs'})
  rows.push({at:d.bed+(d.bed<720?1440:0),title:'שעת שינה',icon:'sleep_first',tone:'night',action:'prefs'})
  rows.sort((a,b)=>a.at-b.at)
@@ -66,7 +66,7 @@ function weekData(s){
   const day=new Date(s.date)
   day.setDate(day.getDate()-i)
   const key=day.toLocaleDateString('sv-SE')
-  const count=i?(live?(history[key]??null):[null,1,2,2,1,0,1,1,0,2,1,null,1,2,0,2,2,1,1,2,1,1,null,1,0,2,1][27-i]):(d.logs.length|| (d.skip?0:null))
+  const count=i?(live?(history[key]??null):[null,1,2,2,1,0,1,1,0,2,1,null,1,2,0,2,2,1,1,2,1,1,null,1,0,2,1][27-i]):(countCups(d.logs)|| (d.skip?0:null))
   rows.push({day:weekdays[day.getDay()],count})
  }
  return rows
@@ -92,9 +92,9 @@ function dailyActions(s) {
 function planView(s){
  return `<div class="grid"><div class="stack">${timeline(s,true)}${dailyActions(s)}</div><div class="stack">
  <section class="card"><h2>${icon('tune')}העדפות תכנון</h2><p>מה חשוב לך היום?</p>${modeChoices(s)}
- <div class="choices">${btn('prefs','שינה, משקה ושעה אחרונה','edit','rowBtn') + btn('calendar','חיבור יומן או ייבוא קובץ','calendar','rowBtn')+btn('demo','שעון ותרחישי הדגמה','clock','rowBtn')}</div>
+ <div class="choices">${btn('prefs','שינה, משקה ושעה אחרונה','edit','rowBtn') + btn('calendar','חיבור יומן או ייבוא קובץ','calendar','rowBtn')}</div>
  </section>
- <section class="card"><h2>${icon('scan')}הספלים שלי</h2><p>קישור אישי לכל ספל, עם משקה שאפשר לשנות לפני האישור.</p>${btn('scan','פתיחת הספלים','scan')}</section></div></div>`
+ <section class="card"><h2>${icon('scan')}הספלים שלי</h2><p>לכל ספל אפשר לשמור משקה קבוע בדפדפן הזה.</p>${btn('scan','פתיחת הספלים','scan')}</section></div></div>`
 }
 
 function insights(s) {
@@ -127,16 +127,20 @@ function awards(s){
 
 function science(s) {
  const c=s.data.curve, n=s.minutes
- return `<div class="grid"><section class="card"><h2>${icon('science')}איך הריכוז משתנה עם הזמן?</h2>
+ return `<div class="grid"><section class="card"><h2>${icon('science')}עקומת הבסיס של NextCup</h2>
  ${c.error?`<p class="notice">${esc(c.error)}</p>`:`<p>מנת מחקר אחת של 96.34 מ״ג קפאין</p>
  <div class="stats"><div>דקות מהשתייה <b id="mins">${n}</b></div><div>ריכוז משוער בפלזמה <b id="value" dir="ltr">${c.values[n-10].toFixed(2)} mg/L</b></div></div>
  <input type="range" min="10" max="720" value="${n}" aria-label="דקות מהשתייה" dir="ltr" id="minutes">
  <div class="plotbox" id="modelGraph">${graph(c,0,n,720,s.mobile,true)}</div>
- <p>הנקודה הכתומה מסמנת את הדקה שבחרת. בין עשרת זמני המדידה חיברנו את הממוצעים בקווים ישרים. הדיוק בזמני הביניים לא נבדק.</p>
+ <p>הנקודה הכתומה מסמנת את הדקה שבחרת. בין עשרת זמני המדידה חיברנו את הממוצעים בקווים ישרים. זו עקומת הבסיס לחישוב היומי.</p>
  ${s.data.static?'<a href="../" target="_blank" rel="noopener">עמוד תוצאות המחקר ↗</a>':'<a href="./Caffeine_Curve" target="_blank" rel="noopener">פתיחת עקומת M3 המקורית ↗</a>'}`}</section>
- <div class="stack"><section class="card"><h2>מה בדקנו?</h2><p>110 מדידות של ריכוז קפאין בפלזמה אצל 11 גברים, בין 10 ל־720 דקות אחרי מנה אחת. זו עקומה קבוצתית לצורכי לימוד.</p>
+ <div class="stack"><section class="card"><h2>איך מחושב הגרף שלי?</h2>
+ <p>לכל כוס אנחנו מתאימים את גובה עקומת הבסיס לכמות הקפאין ומזיזים את נקודת ההתחלה לשעת השתייה. בכל דקה אנחנו מחברים את הערכים של כל הכוסות.</p>
+ <p>בעשר הדקות הראשונות הנחנו עלייה בקו ישר מאפס. אחרי 12 שעות הנחנו שהריכוז יורד בחצי כל חמש שעות. הגרף כולל גם את יתרת הקפאין מהיומיים הקודמים.</p>
+ <p>אלה הנחות לחישוב האומדן היומי. הנתונים במחקר מתייחסים למנה אחת.</p></section>
+ <section class="card"><h2>מה בדקנו?</h2><p>110 מדידות של ריכוז קפאין בפלזמה אצל 11 גברים, בין 10 ל־720 דקות אחרי מנה אחת.</p>
  <p>בכל סבב בדיקה השארנו משתתף אחד בחוץ. השגיאה המוחלטת הממוצעת ירדה מ־<bdi dir="ltr">0.5784</bdi> בממוצע קבוע ל־<bdi dir="ltr">0.2801 mg/L</bdi> בעקומה.</p>
- <p>המודל לא מודד ערנות, איכות שינה או לחץ דם. אין כאן המלצה רפואית או תחזית אישית.</p>
+ <p>הערכים מתארים ריכוז קפאין משוער בפלזמה. תחושת הערנות משתנה מאדם לאדם.</p>
  <a href="https://archive.lib.cmu.ac.th/full/T/2009/phar0209nt_ch3.pdf#page=20" target="_blank" rel="noopener">Tosri, 2009 · טבלה 12B ↗</a></section></div></div>`
 }
 
@@ -153,13 +157,13 @@ function view(s) {
  return `<header><div class="shell bar">
  ${btn('nav:0',brand,'','brand','NextCup')}
  <nav aria-label="ניווט ראשי">${nav.map(([ic,label],i)=>btn('nav:'+i,label,ic,i===page?'here':'')).join('')}</nav>
- <div class="tools">${btn('prefs',esc(d.name.slice(0,1)||'א'),'','avatar','הפרופיל שלי')}<span></span>${btn('notify','','bell',!d.quiet&&!d.skip&&s.p.status==='window'?'dot':'','התראות')+btn('prefs','','tune','','הגדרות')}</div></div></header>
+ <div class="tools">${btn('prefs',esc(d.name.slice(0,1)||'☕'),'','avatar','הפרופיל שלי')}<span></span>${btn('notify','','bell',!d.quiet&&!d.skip&&s.p.status==='window'?'dot':'','התראות')+btn('prefs','','tune','','הגדרות')}</div></div></header>
  <main class="shell"><div class="intro between"><div><h1>${title}</h1>
- <div class="subtitle">${sub} <span>·</span> ${hm(d.now)} ${btn('demo',live?'זמן אמת':'מצב הדגמה','down','demo')}</div></div>
+ <div class="subtitle">${sub} <span>·</span> ${hm(d.now)} ${live?'':btn('demo','יום לדוגמה','down','demo')}</div></div>
  ${btn('mode','מצב '+modes[d.mode]+icon('down',16),d.mode,'mode')}</div>
  ${s.banner?`<div role="status" class="notice between">${esc(s.banner)}${btn('clear','','close','tiny','סגירה')}</div>`:''}
  ${page===0?`<div class="grid home"><div class="stack">${hero(s)}${chartCard(s)}</div>
  <div class="stack">${timeline(s)}${streakCard(s)}</div></div>
- <div class="footActions">${!d.skip&&!d.logs.length?btn('skip','היום לא שתיתי','check','link'):''}${btn('save','לשמור כוס לאחר כך','heart','link')+btn('feedback','איך היה היום?','spark','link')+btn('demo','אפשרויות הדגמה','tune','link')}</div>`:[null,planView,insights,awards,science][page](s)}
- <footer>NextCup · אומדן קבוצתי לצורכי לימוד בלבד · ${btn('nav:4','איך זה עובד?','','link')}</footer></main>`
+ <div class="footActions">${!d.skip&&!d.logs.length?btn('skip','היום לא שתיתי','check','link'):''}${btn('save','לשמור כוס לאחר כך','heart','link')+btn('feedback','איך היה היום?','spark','link')+btn('scan','הספלים שלי','scan','link')}</div>`:[null,planView,insights,awards,science][page](s)}
+ <footer>NextCup · ${btn('nav:4','איך זה עובד?','','link')}</footer></main>`
 }

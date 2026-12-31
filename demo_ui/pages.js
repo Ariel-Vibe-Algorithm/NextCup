@@ -1,21 +1,13 @@
 // Optional in-browser runtime for GitHub Pages. Shares all UI code with Streamlit.
-// Each estimate is sampled from the Python M3 adapter during the public build.
-function dayPlan({state:d},curve) {
+// Scheduling only. Both clients use kinetics.js for all daily estimates.
+function dayPlan({state:d}) {
  const logs=[...new Map(d.logs.map(l=>[l.id,l])).values()]
  const events=[...new Map(d.events.map(e=>[e.id,e])).values()]
  const future=events.filter(e=>e.start>=d.now).sort((a,b)=>
   b.priority-a.priority||a.start-b.start||a.id.localeCompare(b.id))
- const valid=logs.length<=1&&(logs[0]?.mg??d.dose)===96.34
- const base={event_id:future[0]?.id??null,from:null,to:null,
-   estimates:[],basis:valid?'reference':'unavailable'}
+ const base={event_id:future[0]?.id??null,from:null,to:null}
  function finish(status,reason,updates={}){return {...base,status,reason,...updates}}
- if(logs.length){
-  if(valid)for(const e of future){
-   const n=e.start-logs[0].at
-   if(n>=10&&n<=720)base.estimates.push({event_id:e.id,minutes:n,mg_l:curve.values[n-10]})
-  }
-  return finish('logged','already_logged')
- }
+ if(logs.length)return finish('logged','already_logged')
  if(d.skip||!events.length)return finish('idle',d.skip?'skipped':'no_events')
  if(!future.length)return finish('blocked','past')
  const limit=Math.min(d.bed+(d.bed<720?1440:0)-1,d.limit??Infinity)
@@ -90,7 +82,7 @@ function runPages(data,codes){
    try{
     if(request.calendar)response={events:importICS(request.calendar.text,request.live?data.day:'2027-01-06')}
     else if(request.qr)response={qr:codes}
-    else response={plan:dayPlan(request,data.curve)}
+    else response={plan:dayPlan(request)}
    }catch{
     response={error:'בדקו שהקובץ מכיל אירועים בודדים עם התחלה וסיום בשעון ישראל או UTC.'}
    }

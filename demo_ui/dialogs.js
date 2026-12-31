@@ -8,19 +8,20 @@ const submit=(text='שמירה')=>`<button class="primary submit" type="submit">
 function dialogParts(s){
  const {modal:m,arg,d,data,p,target}=s
  if(['log','editLog','tag'].includes(m)){
-  const log=d.logs.find(l=>l.id===arg)
-  const owner=m==='tag'?data.tags[arg]:null
-  const drink=log?.drink||d.mugs[arg]||d.drink
+  const log=m==='editLog'?d.logs.find(l=>l.id===arg):null
+  const tag=m==='tag'?data.tags[arg]:null
+  const preset=tag?d.mugs[arg]:null
+  const drink=log?.drink||(typeof preset==='string'?preset:preset?.drink)||d.drink
+  const mg=log?.perCup??log?.mg??preset?.perCup??drinks[drink]
   const at=log?.at??(!s.live&&p.status==='window'?Math.floor((p.from+p.to)/2):d.now)
-  const recent=d.logs.some(l=>l!==log&&Math.abs(l.at-at)<5)
-  return [log?'עריכת כוס':owner?'הספל של '+owner:'רישום כוס',
-   `<p>${owner?'הספל זוהה. הרישום יישמר רק אחרי האישור שלך.':'איזה קפה שתית?'}</p>
-   ${select('drink','משקה',Object.fromEntries(Object.entries(drinks).map(([k,v])=>[k,k+' · '+v+' מ״ג'])),drink)}
-   <p class="caption">הכמויות לדוגמה. רק מנת המחקר של 96.34 מ״ג מתאימה לעקומה.</p>
-   ${timeField('at','שעת השתייה',at)}
-   ${!s.live?'<small>שעון ההדגמה יתקדם לשעת הרישום.</small>':''}
-   <label class="check" ${recent?'':'hidden'}><input type="checkbox" name="another">זו כוס נפרדת מהרישום הסמוך</label>
-   ${owner?check('remember','לזכור את המשקה לספל הזה',true):''}
+  const recent=tag&&d.logs.some(l=>l.source==='nfc'&&Math.abs(l.at-at)<5)
+  return [log?'עריכת רישום':tag||'רישום כוס',
+   `${select('drink','מה שתית?',Object.fromEntries(Object.keys(drinks).map(k=>[k,k])),drink)}
+   <div class="pair">${timeField('at','שעת השתייה',at)}
+   ${field('count','מספר כוסות',log?.count??1,'number','min="1" max="99" step="1" required inputmode="numeric"')}</div>
+   ${field('mg','קפאין לכוס במ״ג',mg,'number','min="0.01" max="2000" step="0.01" required inputmode="decimal"')}
+   ${tag?`<label class="check" ${recent?'':'hidden'}><input type="checkbox" name="another">סרקתי שוב כדי לרשום כוס נוספת</label>
+   ${check('remember','לזכור את המשקה לספל הזה',true)}`:''}
    ${submit(log?'שמירת השינויים':'שתיתי')+ (log?btn('removeLog:'+log.id,'מחיקת הרישום','','link danger'):'')}`]
  }
  if(m==='event'||m==='new'){
@@ -35,10 +36,13 @@ function dialogParts(s){
    submit()+(e?btn('delete:'+arg,'מחיקת האירוע','','link danger'):'')]
  }
  if(m==='mode')return ['מה חשוב לך היום?',modeChoices(s)+btn('prefs','העדפות נוספות','tune','rowBtn')]
+ if(m==='curve')return ['איך קוראים את הגרף?',
+  `<p>הקו הירוק מחבר את התרומה של כל הכוסות לפי הזמן שחלף וכמות הקפאין בכל אחת. החלק המקווקו מראה את המשך היום.</p>
+  <p>אפשר לגעת בגרף כדי לראות את הריכוז המשוער בשעה מסוימת. לשינוי כמות או שעה, בוחרים את הכוס ביומן.</p>${btn('nav:4','איך מחשבים?','science','primary')}`]
  if(m==='why')return ['איך בחרנו את הזמן?',
   `<p>שתי הנקודות הגבוהות בעקומה הקבוצתית נמדדו 30 ו־40 דקות אחרי השתייה. אם כבר תכננת לשתות קפה, זה הטווח שחיפשנו לפני האירוע.</p>
   ${target?`<p>היעד שלך הוא <strong>${esc(target.title)}</strong> ב־${hm(target.start)}. לקחנו בחשבון אירועים חופפים, שעת שינה וגבול אישי.</p>`:''}
-  <p>ריכוז הקפאין בפלזמה אינו מדד לריכוז מחשבתי. החלון הוא כלל תכנון להדגמה.</p>${btn('nav:4','בדיקת העקומה','science','primary')}`]
+  ${btn('nav:4','בדיקת העקומה','science','primary')}`]
  if(m==='prefs')return ['ההעדפות שלי',`<p>כמה פרטים שיתאימו את התכנון ליום שלך.</p>
   ${field('name','שם לתצוגה (רשות)',d.name,'text','maxlength="18"')}
   ${select('mode','המטרה שלי',modes,d.mode)}
@@ -46,24 +50,24 @@ function dialogParts(s){
   <div class="pair">${timeField('bed','שעת שינה',d.bed)+timeField('limit','שעה אחרונה לקפה',d.limit,true)}</div>
   ${select('sleep','איך ההירדמות בדרך כלל?',{'':'לדלג',easy:'קלה',mid:'משתנה',hard:'קשה'},d.sleep)}
   <small>ההרגלים מיועדים למעקב בלבד. אפשר להשאיר את השעה האחרונה ריקה.</small>
-  ${check('sound','צליל קצר באישור כוס',d.sound)+check('quiet','מצב שקט ללא תזכורות וצלילים',d.quiet)+submit('שמירת העדפות')}`]
- if(m==='demo')return ['שעון ותרחישים',`<p>${s.live?'היום האישי לפי שעון ישראל':'יום הדגמה עם שעון קבוע'} · ${hm(d.now)}</p>
+  ${check('sound','צליל קצר באישור כוס',d.sound)+check('quiet','מצב שקט ללא תזכורות וצלילים',d.quiet)+submit('שמירת העדפות')}
+  ${btn('demo','כלים להצגה','clock','link')}`]
+ if(m==='demo')return ['כלים להצגה',`<p>${s.live?'היום האישי לפי שעון ישראל':'יום הדגמה עם שעון קבוע'} · ${hm(d.now)}</p>
   <div class="choices">${btn('reset','התחלה מחדש עם פגישת משקיעים','reset','rowBtn')+btn('empty','יום לדוגמה בלי פגישות','balance','rowBtn')+btn('live','מעבר ליום האישי שלי','clock','rowBtn')}</div>
   <small>איפוס הדמו ישאיר את נתוני היום האישי בדפדפן הזה.</small>
   ${s.live?'':timeField('now','שינוי שעת ההדגמה',d.now)+submit('עדכון השעה')}`]
- if(m==='scan')return ['סריקת ספל',`<p>הצמידו טלפון לתג שעל הספל ופתחו את הקישור, או בחרו כאן ספל להדגמה.</p>
-  <div class="mugs">${Object.entries(data.tags).map(([key,owner])=>`<div>${btn('tag:'+key,'הספל של '+owner,'cup','primary')}
-  ${s.qr?.[key]?`<a class="qr" href="${esc(s.qr[key].url)}"><img alt="QR לספל של ${owner}" src="data:image/png;base64,${s.qr[key].image}"></a>
+ if(m==='scan')return ['הספלים שלי',`<p>כותבים את הקישור על מדבקת NFC. בסריקה הבאה מאשרים בלחיצה על ״שתיתי״.</p>
+  <div class="mugs">${Object.entries(data.tags).map(([key,label])=>`<div>${btn('tag:'+key,label,'cup','primary')}
+  ${s.qr?.[key]?`<a class="qr" href="${esc(s.qr[key].url)}"><img alt="QR · ${label}" src="data:image/png;base64,${s.qr[key].image}"></a>
   ${navigator.clipboard?.writeText ? btn('copy:'+key,'העתקת קישור','link','link')
      : `<label>לחיצה ארוכה להעתקה<input type="text" dir="ltr" readonly value="${esc(s.qr[key].url)}"></label>`}`:''}</div>`).join('')}</div>
-  <small>${data.origin?'הקודים משתמשים בכתובת ההדגמה שהוגדרה.':'הקודים מקושרים לכתובת הפתוחה. כתובת localhost פועלת רק במכשיר הזה.'}</small>
-  <p>להקרנה מהטלפון יש לשקף את המסך שלו. התיעוד נשמר בנפרד בכל דפדפן.</p>`]
+  <small>אפשר לשתף ספל. המשקה הקבוע וההיסטוריה נשמרים בדפדפן של כל אחד.</small>`]
  if(m==='calendar')return ['חיבור יומן',`<p>ייבוא ל־${s.date.toLocaleDateString('he-IL')} לפי שעון ישראל. נשתמש בשעות ובשמות חלופיים. אפשר לערוך אותם ולסמן עדיפות.</p>
   <label>ייבוא קובץ ICS<input type="file" name="file" accept=".ics,text/calendar" required></label>
-  <small>אירועים בודדים בלבד. ${data.static?'הקובץ מעובד בדפדפן.':'הקובץ מעובד בשרת. לדמו השתמשו ביומן לדוגמה בלבד.'} הייבוא מחליף את האירועים בתצוגה הזאת.</small>
+  <small>אירועים בודדים בלבד. ${data.static?'הקובץ מעובד בדפדפן.':'הקובץ מעובד בשרת.'} הייבוא מחליף את האירועים בתצוגה הזאת.</small>
   ${submit('ייבוא מהקובץ')}
   <hr><h3 dir="ltr">Google Calendar</h3>
-  ${data.google?btn('google',d.source==='google'?'רענון היומן':'חיבור לקריאה בלבד','calendar','soft wide'):'<p>החיבור דורש מזהה OAuth. אפשר לייבא קובץ או להשתמש ביום ההדגמה.</p>'}
+  ${data.google?btn('google',d.source==='google'?'רענון היומן':'חיבור לקריאה בלבד','calendar','soft wide'):'<p>אפשר לייצא את היומן לקובץ ICS ולייבא אותו כאן.</p>'}
   ${d.source==='google'||d.source==='ics'?btn('unlink','הסרת האירועים המיובאים','','link danger'):''}
   <small>אין כתיבה ליומן המקורי. לא נשמרים שמות ומיקומים מהיומן.</small>`]
  if(m==='save')return ['לשמור כוס לאחר כך',`<p>אולי לקפה עם סבא או להפסקה עם חברים? הזמן יופיע ביומן בלי להוסיף כוס.</p>

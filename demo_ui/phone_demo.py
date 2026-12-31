@@ -32,7 +32,7 @@ def setup_page(origin):
     qrcode.make(origin + "/", box_size=8).save(png, format="PNG")
     home = dict(url=origin + "/", image=base64.b64encode(png.getvalue()).decode())
     cards = [("פתיחת NextCup", home)]
-    cards.extend(("הספל של " + TAGS[key], obj) for key, obj in qr_codes(origin).items())
+    cards.extend((TAGS[key], obj) for key, obj in qr_codes(origin).items())
     template = (ROOT / "demo_ui" / "phone_setup.html").read_text(encoding="utf-8")
     content = []
     for label, item in cards:

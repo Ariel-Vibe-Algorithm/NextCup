@@ -37,7 +37,7 @@ def build():
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7f8f5"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="NextCup">
-<meta name="description" content="תכנון הפסקת קפה לפי היומן שלך, עם עקומת קפאין קבוצתית וקליטת ספלים דרך NFC.">
+<meta name="description" content="כל הכוסות שלך על גרף קפאין אחד. תיעוד מהיר עם NFC ותכנון קפה לפי היומן שלך.">
 <link rel="icon" href="data:image/svg+xml;base64,{encoded}">
 <title>NextCup · היום שלי</title>
 <style>html,body{{margin:0;background:#f7f8f5}}body{{padding-top:env(safe-area-inset-top)}}{css}</style>

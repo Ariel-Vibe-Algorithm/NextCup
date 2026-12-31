@@ -18,7 +18,7 @@ except ModuleNotFoundError as exc:
         raise
     from .planning import plan_day
 
-TAGS = {"m7p2kx9": "אלי", "q4z8wb3": "זכר"}
+TAGS = {"1": "הספל שלי", "2": "ספל נוסף"}
 DEMO = datetime(2027, 1, 6, 14, tzinfo=ZONE)
 
 

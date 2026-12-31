@@ -1,4 +1,4 @@
-// All values (including those between samples) come from the Python M3 adapter.
+// The science tab shows the unmodified single-dose M3 reference.
 function graph(curve, start, minute, span, mobile, science=false){
  if(curve.error) return `<p class="notice">${esc(curve.error)}</p>`
  const w=mobile?338:650, h=mobile?194:185, L=32, R=w-15, B=h-27, T=26
@@ -20,35 +20,81 @@ function graph(curve, start, minute, span, mobile, science=false){
  ${focus?`<g class="marker"><line x1="${cx}" x2="${cx}" y1="23" y2="${B}" stroke="#d7833e" stroke-width="1.5" stroke-dasharray="4 4"/><circle cx="${cx}" cy="${cy}" r="10" fill="#ec9448" opacity=".25"/><circle cx="${cx}" cy="${cy}" r="6" fill="#dc7728" stroke="#fff" stroke-width="2.5"/><rect x="${tagX-26}" y="0" width="52" height="23" rx="7" fill="#ffefdc"/><text x="${tagX}" y="16" class="tagLabel" text-anchor="middle">${label(minute)}</text></g>`:''}
  </svg><output class="tip" hidden></output>`
 }
-function showPoint(e,curve,science) {
+function showPoint(e,s) {
  const el=e.target.closest('.plot')
  if(!el)return
- const {start,span,w}=el.dataset, box=el.getBoundingClientRect()
+ const {start,span,w,daily}=el.dataset, box=el.getBoundingClientRect()
  const offset=(e.clientX-box.left)/box.width
- const min=Math.min(+span,Math.max(10,Math.round((offset*w-32)/(w-47)*(span-10)+10)))
+ const fraction=Math.max(0,Math.min(1,(offset*w-32)/(w-47)))
+ const minute=daily?+start+Math.round(fraction*span):10+Math.round(fraction*(span-10))
  const tip=el.nextElementSibling
  tip.hidden=false
- tip.style.left=Math.min(76,Math.max(24,offset*100))+'%'
- tip.textContent=(science?min+' min':time(+start+min))+'  ·  '+curve.values[min-10].toFixed(2)+' mg/L'
+ tip.style.left=Math.min(69,Math.max(31,offset*100))+'%'
+ const v=daily?s.level(minute):s.data.curve.values[minute-10]
+ tip.textContent=(daily?time(minute):minute+' min')+'  ·  '+v.toFixed(2)+' mg/L'
 }
-function chartCard(s) {
- const {d,p,target,data,mobile}=s, last=d.logs[0]
- const at=last?.at??(p.status==='window'?Math.floor((p.from+p.to)/2):null)
- const diff=at!==null && target?target.start-at:-1
- const within=diff>=10&&diff<=720
- const span=s.span
- const value=data.curve.values?.[diff-10]
- const preview=!last
- let msg=preview?'תצוגה מקדימה לכוס בשעה ':'לפי הכוס שנרשמה בשעה '
- const unavailable=p.basis!=='reference'||at===null
+
+// The y-axis follows the combined peak. Include the exact minute of every
+// drink and reference knot, even when downsampling a long day on mobile.
+function dailyGraph(s,start,end,meeting){
+ const {d,level,mobile,doses}=s
+ const w=mobile?338:650,h=mobile?190:185,L=32,R=w-15,B=h-27,T=27
+ const x=t=>L+(t-start)/(end-start)*(R-L)
+ const times=new Set([start,d.now,end])
+ for(let m=start;m<end;m+=Math.ceil((end-start)/(R-L)))times.add(m)
+ const marks=new Set()
+ for(const {at} of doses){
+  if(at>=start&&at<=end)marks.add(at)
+  for(const delta of [0,...s.data.curve.samples]){
+   if(at+delta>=start&&at+delta<=end)times.add(at+delta)
+  }
+ }
+ const pts=[...times].sort((a,b)=>a-b).map(t=>[t,level(t)])
+ const peak=Math.max(.01,...pts.map(pt=>pt[1]))
+ const unit=10**Math.floor(Math.log10(peak/4))
+ const step=unit*[1,1.5,2,2.5,3,4,5,6,8,10].find(v=>v*unit*4>=peak)
+ const y=v=>B-v/(step*4)*(B-T)
+ const pos=([t,v])=>x(t).toFixed(2)+','+y(v).toFixed(2)
+ const nowX=x(d.now),nowY=y(level(d.now))
+ const label=Math.min(R-25,Math.max(L+25,nowX))
+ const ticks=mobile?4:6
+ return `<svg class="plot axis" dir="ltr" viewBox="0 0 ${w} ${h}" data-daily="1" data-span="${end-start}" data-start="${start}" data-w="${w}" role="img" aria-label="ריכוז קפאין משוער במיליגרם לליטר לאורך היום">
+ <defs><linearGradient id="coffeeArea" x2="0" y2="1"><stop stop-color="#6cba93" stop-opacity=".43"/><stop offset="1" stop-color="#dff3e7" stop-opacity=".19"/></linearGradient></defs>
+ ${Array.from({length:5},(_,i)=>`<line x1="${L}" x2="${R}" y1="${y(i*step)}" y2="${y(i*step)}" stroke="#dce6e0" stroke-dasharray="${i?'3 5':'0'}"/><text x="26" text-anchor="end" y="${y(i*step)+4}">${+((i*step).toPrecision(3))}</text>`).join('')}
+ ${Array.from({length:ticks+1},(_,i)=>{
+  const t=Math.round(start+(end-start)*i/ticks)
+  return `<text x="${x(t)}" y="${h-5}" text-anchor="${i===0?'start':i===ticks?'end':'middle'}">${time(t)}</text>`
+ }).join('')}
+ <polygon points="${L},${B} ${pts.map(pos).join(' ')} ${R},${B}" fill="url(#coffeeArea)"/>
+ <g stroke="#198063" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none">
+ <polyline class="history" points="${pts.filter(([t])=>t<=d.now).map(pos).join(' ')}"/>
+ <polyline class="forecast" stroke-dasharray="6 5" points="${pts.filter(([t])=>t>=d.now).map(pos).join(' ')}"/></g>
+ ${[...marks].map(t=>`<circle class="dose" cx="${x(t)}" cy="${y(level(t))}" r="4.5" fill="#fff" stroke="#197455" stroke-width="2"/>`).join('')}
+ <line x1="${nowX}" x2="${nowX}" y1="23" y2="${B}" stroke="#2e765e" stroke-dasharray="3 3"/>
+ <circle cx="${nowX}" cy="${nowY}" r="10" fill="#208063" opacity=".17"/>
+ <circle cx="${nowX}" cy="${nowY}" r="5" stroke="white" stroke-width="2" fill="#136249"/>
+ <rect x="${label-25}" width="50" height="22" rx="8" fill="#d9efe1"/><text x="${label}" y="15" text-anchor="middle" style="fill:#104e3b;font-weight:800">${time(d.now)}</text>
+ ${meeting?`<g class="marker"><line x1="${x(meeting.start)}" x2="${x(meeting.start)}" y1="${y(level(meeting.start))}" y2="${B}" stroke="#d7833e" stroke-dasharray="4 3"/><circle cx="${x(meeting.start)}" cy="${y(level(meeting.start))}" r="6" stroke="white" stroke-width="2" fill="#dc7728"/></g>`:''}
+ </svg><output class="tip" hidden></output>`
+}
+function chartCard(s){
+ const {d,level,target,preview}=s
+ const first=d.logs[0]?.at??d.now
+ const start=Math.max(0,Math.floor((Math.min(d.now-45,first-15))/60)*60)
+ const end=Math.ceil(Math.max(d.now+s.span,(target?.start||0)+30)/60)*60
+ const active=s.doses.length&&(preview||d.logs.length||level?.(d.now)>=.005)
+ const heading=`<div class="between"><h2>${icon('wave',24)}עקומת הקפאין${btn('curve','','info','tiny','על העקומה')}</h2><span class="unit" dir="ltr">mg/L</span></div>`
+ if(!level)return `<section class="card">${heading}<p>${esc(s.data.curve.error)}</p></section>`
+ if(!active)return `<section class="card chart">${heading}<div class="empty">${icon('cup',32)}<strong>מתי שתית קפה?</strong><p>כאן אפשר לראות איך כל כוס משנה את הגרף.</p>${btn('log','הוספת כוס','add','link')}</div></section>`
+ const next=d.now+30
  return `<section class="card chart">
- <div class="between"><h2>${icon('wave',24)}עקומת הקפאין${btn('why','','info','tiny','על העקומה')}</h2>
- ${unavailable?'':`<span class="unit" dir="ltr">mg/L</span>`}</div>
- ${data.curve.error?`<p class="notice">${esc(data.curve.error)}</p>`:
- unavailable?`<div class="empty">${icon('science',36)}<strong>${p.basis!=='reference'?'אין אומדן למנה הזו':'עדיין אין כוס לתצוגה'}</strong><p>${p.basis!=='reference'?'המחקר בדק מנה אחת של 96.34 מ״ג בלבד. היומן ממשיך לעקוב אחרי כל הכוסות.':'אחרי רישום מנת המחקר תופיע כאן העקומה.'}</p>${btn('nav:4','לעקומת המחקר','left','link')}</div>`:
- `<p class="caption">${msg}${hm(at)} · מנת המחקר <bdi dir="ltr">96.34</bdi> מ״ג</p>
- <div class="plotbox">${graph(data.curve,at,diff,span,mobile)}</div>
- <div class="legend"><span><i></i>ריכוז משוער בפלזמה</span>${within?`<span>${diff<=span?'<i class="orange"></i>':''}${esc(target.title)} · <bdi dir="ltr">${value.toFixed(2)} mg/L</bdi></span>`:target?'<span>האירוע מחוץ לטווח המחקר</span>':''}
- ${btn('span',span===720?'12 שעות':'4 שעות','clock','link')}</div>`}
+ ${heading}
+ <p class="caption">עכשיו <bdi class="level" dir="ltr">${level(d.now).toFixed(2)}</bdi> · בעוד חצי שעה <bdi class="level" dir="ltr">${level(next).toFixed(2)}</bdi></p>
+ <div class="plotbox">${dailyGraph(s,start,end,target)}</div>
+ <div class="legend"><span><i></i>אומדן עד עכשיו</span><span class="forecast">המשך היום</span>
+ ${btn('span',s.span===240?'עוד 12 שעות':'עוד 4 שעות','clock','link')}</div>
+ ${preview?`<p class="caption">תכנון ל${esc(d.drink)} בשעה ${hm(s.doses.at(-1).at)}</p>`:''}
+ ${target?`<div class="legend"><span class="eventKey"><i class="orange"></i>${esc(target.title)} · ${hm(target.start)} · <bdi dir="ltr">${level(target.start).toFixed(2)} mg/L</bdi></span></div>`:''}
+ ${!d.logs.length&&s.previous.length&&level(d.now)>=.005?'<small>כולל קפאין מכוסות שתועדו בימים הקודמים</small>':''}
  </section>`
 }

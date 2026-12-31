@@ -7,7 +7,7 @@ import streamlit as st
 from .backend import config, reply
 
 ROOT = Path(__file__).parent
-SCRIPTS = ("icons.js", "chart.js", "calendar.js", "views.js", "dialogs.js", "client.js")
+SCRIPTS = ("icons.js", "kinetics.js", "chart.js", "calendar.js", "views.js", "dialogs.js", "client.js")
 
 
 def text(filename):
