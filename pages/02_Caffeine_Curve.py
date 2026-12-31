@@ -16,7 +16,7 @@ st.markdown("""
 [data-testid="stSlider"] label, [data-testid="stMetricLabel"] {width: 100%; justify-content: flex-end}
 [data-testid="stMetric"] {padding: .7rem 1.2rem; background: #edf5ef; border-radius: 14px}
 </style>""", unsafe_allow_html=True)
-st.caption("NextCup  ·  מחקר הקפאין של Tosri")
+st.markdown("[חזרה ל־NextCup](/)  ·  מחקר הקפאין של Tosri")
 st.title("איך משתנה ריכוז הקפאין אחרי כוס קפה?")
 st.write("עקומת ייחוס לריכוז הקפאין בפלזמה לאורך זמן. זהו ממוצע קבוצתי לצורכי לימוד, ואינו מדידה אישית או ייעוץ רפואי.")
 

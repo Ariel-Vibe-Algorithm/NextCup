@@ -7,3 +7,7 @@ textColor = "#192F29"
 
 [browser]
 gatherUsageStats = false
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"

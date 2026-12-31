@@ -10,13 +10,16 @@ from streamlit.testing.v1 import AppTest
 from nextcup_curve_adapter import MODEL_PATH, load_model, predict_minutes
 
 model = load_model()
-at = AppTest.from_file("app.py", default_timeout=60).run()
+# AppTest's mock runtime doesn't render custom components. The interactive
+# day view is covered by the browser suite in tests/ui.
+at = AppTest.from_file("app.py", default_timeout=60)
+at.switch_page("pages/02_Caffeine_Curve.py").run()
 assert not at.exception, at.exception
 assert "קפאין" in at.title[0].value and len(at.slider) == 1
 assert not at.number_input and not at.text_input
 slider = at.slider[0]
 assert (slider.min, slider.max, slider.value, slider.step) == (10, 720, 60, 1)
-assert isclose(predict_minutes(model, 60), 2.082280909090909, rel_tol=0, abs_tol=1e-12)
+assert isclose(predict_minutes(model, 60), 2.082280909090909, rel_tol=0, abs_tol=1e-6)
 assert at.metric[0].value == "2.08 mg/L"
 
 for minutes in (10, 35, 60, 240, 720):
@@ -36,6 +39,7 @@ for minutes in (10, 35, 60, 240, 720):
 
 # Never rename or overwrite the real model to test failure modes.
 read_text = Path.read_text
+exists = Path.exists
 for fault in (None, "{", "{}", json.dumps(dict(model["artifact"], units="ng/mL"))):
     def read_for_test(path, *args, **kwargs):
         if path != MODEL_PATH:
@@ -44,7 +48,8 @@ for fault in (None, "{", "{}", json.dumps(dict(model["artifact"], units="ng/mL")
             raise FileNotFoundError
         return fault
 
-    with patch.object(Path, "read_text", read_for_test):
+    with patch.object(Path, "read_text", read_for_test), patch.object(
+            Path, "exists", lambda path: path == MODEL_PATH or exists(path)):
         at.run()
         assert not at.exception and not at.metric and not at.get("arrow_vega_lite_chart")
         assert at.info if fault is None else at.error

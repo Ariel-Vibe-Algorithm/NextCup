@@ -46,3 +46,4 @@ individual_plasma_tosri.csv
 .env.*
 .venv-app/
 .venv-m3/
+/debug.log
